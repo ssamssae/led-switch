@@ -1,0 +1,95 @@
+<UserControl x:Class="LEDSwitch.UI.MainView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Theme.xaml"/>
+  </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
+  <ScrollViewer Style="{StaticResource DarkScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+      <StackPanel Margin="24,26,24,18">
+        <Grid HorizontalAlignment="Center">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0"/>
+          <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="14" Foreground="{StaticResource TextSecondary}"
+                     MaxWidth="340" TextWrapping="Wrap" TextAlignment="Center"/>
+        </Grid>
+        <Button x:Name="PowerButton" Style="{StaticResource PowerButton}" Margin="0,14,0,14" Click="ToggleClicked" AutomationProperties.Name="{Binding BigButtonText}">
+          <StackPanel>
+            <Viewbox Width="48" Height="48"><Canvas Width="24" Height="24">
+              <Path Stroke="{Binding BorderBrush, ElementName=PowerButton}" StrokeThickness="2"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12,3 L12,11 M6.3,6.3 A8,8 0 1 0 17.7,6.3"/>
+            </Canvas></Viewbox>
+            <TextBlock Text="{Binding BigButtonText}" FontSize="22" FontWeight="Bold" Margin="0,10,0,0" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{Binding ApplyCountText}" FontSize="13" Foreground="{StaticResource TextSecondary}" TextAlignment="Center" TextWrapping="Wrap"/>
+      </StackPanel>
+      <Border Margin="20,0" Padding="16" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="12">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Text[main.look]}" FontSize="15" FontWeight="Bold"/>
+            <TextBlock Grid.Column="1" Text="{Binding LookSummaryText}" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <TextBlock Text="{Binding Text[main.pickHint]}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0"
+                     Visibility="{Binding ShowPickHint, Converter={StaticResource BoolVisibility}}"/>
+          <UniformGrid x:Name="Colors" Columns="8" Rows="1" Margin="-3,14,-3,0"/>
+          <WrapPanel x:Name="Effects" Margin="0,14,-8,0"/>
+          <Grid Margin="0,14,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Text[main.brightness]}" FontSize="13" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Slider x:Name="BrightnessSlider" Grid.Column="1" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1"
+                    VerticalAlignment="Center" ValueChanged="BrightnessChanged" PreviewMouseLeftButtonUp="BrightnessMouseReleased" PreviewKeyUp="BrightnessKeyReleased"
+                    AutomationProperties.Name="{Binding Text[main.brightness]}"/>
+            <TextBlock Grid.Column="2" Text="{Binding Brightness, StringFormat={}{0}%}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <Border x:Name="PreviewStrip" Height="10" CornerRadius="5" Background="{StaticResource AccentBrush}" Opacity="0.85" Margin="0,14,0,0"/>
+        </StackPanel>
+      </Border>
+      <StackPanel Margin="20,18,20,0">
+        <Grid Margin="0,0,0,8">
+          <TextBlock Text="{Binding Text[parts.title]}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+          <Button Content="{Binding Text[parts.rescan]}" Style="{StaticResource TextButton}" HorizontalAlignment="Right" Click="RescanClicked"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Parts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Padding="12,10" Margin="0,0,0,8" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="10">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding KindText}" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding SubText}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0">
+                      <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                        <DataTrigger Binding="{Binding SubText}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                      </Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
+                  <Button Grid.Column="1" Tag="{Binding Key}" Content="{Binding IncludeText}" MinWidth="64" Margin="12,0,0,0" VerticalAlignment="Center" Click="IncludeClicked">
+                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PillButton}">
+                      <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                      <Style.Triggers><DataTrigger Binding="{Binding Included}" Value="True">
+                        <Setter Property="Background" Value="{StaticResource SelectedBackground}"/>
+                        <Setter Property="BorderBrush" Value="{StaticResource SelectedBorder}"/>
+                        <Setter Property="Foreground" Value="{StaticResource SelectedText}"/>
+                      </DataTrigger></Style.Triggers>
+                    </Style></Button.Style>
+                  </Button>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+      <Border Margin="20,6,20,0" Padding="14" CornerRadius="12" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+              Visibility="{Binding ShowAdminHint, Converter={StaticResource BoolVisibility}}">
+        <StackPanel>
+          <TextBlock Text="{Binding Text[admin.hint]}" FontSize="13" TextWrapping="Wrap"/>
+          <Button Content="{Binding Text[admin.button]}" Style="{StaticResource SelectedButton}" HorizontalAlignment="Left" MinHeight="40" Margin="0,10,0,0" Click="AdminClicked"/>
+        </StackPanel>
+      </Border>
+      <Button Content="{Binding Text[uninstall.link]}" Style="{StaticResource TextButton}" FontSize="12" HorizontalAlignment="Center" Margin="20,8,20,12" Click="UninstallClicked"/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
