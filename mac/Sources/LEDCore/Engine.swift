@@ -78,8 +78,9 @@ public struct SavedState: Equatable, Codable, Sendable {
     public var loginOff: Bool
     public var excluded: [String]
     public var originals: [String: Original]
-    public init(power: Power = .on, loginOff: Bool = false, excluded: [String] = [], originals: [String: Original] = [:]) {
-        self.power = power; self.loginOff = loginOff; self.excluded = excluded; self.originals = originals
+    public var applied: [String: Power]
+    public init(power: Power = .on, loginOff: Bool = false, excluded: [String] = [], originals: [String: Original] = [:], applied: [String: Power] = [:]) {
+        self.power = power; self.loginOff = loginOff; self.excluded = excluded; self.originals = originals; self.applied = applied
     }
     public static func load(_ url: URL) -> SavedState {
         guard let data = try? Data(contentsOf: url), let state = try? JSONDecoder().decode(SavedState.self, from: data) else { return SavedState() }
@@ -88,6 +89,26 @@ public struct SavedState: Equatable, Codable, Sendable {
     public func save(_ url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
+    }
+
+    private enum CodingKeys: String, CodingKey { case power, loginOff, excluded, originals, applied }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        power = try box.decodeIfPresent(Power.self, forKey: .power) ?? .on
+        loginOff = try box.decodeIfPresent(Bool.self, forKey: .loginOff) ?? false
+        excluded = try box.decodeIfPresent([String].self, forKey: .excluded) ?? []
+        originals = try box.decodeIfPresent([String: Original].self, forKey: .originals) ?? [:]
+        applied = try box.decodeIfPresent([String: Power].self, forKey: .applied) ?? [:]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(power, forKey: .power)
+        try box.encode(loginOff, forKey: .loginOff)
+        try box.encode(excluded, forKey: .excluded)
+        try box.encode(originals, forKey: .originals)
+        try box.encode(applied, forKey: .applied)
     }
 }
 
@@ -101,15 +122,29 @@ public func banner(deviceCount: Int, phase: Banner) -> Banner {
 public enum StartupAction: Equatable, Sendable { case launch, adopt, refuse }
 
 /// 사용자가 이미 켠 OpenRGB 가 있으면 우리 서버를 띄우지 않는다.
+/// 포트만 열려 있어도 새로 띄우지 않는다.
 public func startupAction(foreignRunning: Bool, foreignPortOpen: Bool) -> StartupAction {
-    if foreignRunning { return foreignPortOpen ? .adopt : .refuse }
+    if foreignPortOpen { return .adopt }
+    if foreignRunning { return .refuse }
     return .launch
 }
 
+func compactKeyPart(_ text: String) -> String {
+    String(text.filter { !$0.isWhitespace })
+}
+
+/// 열쇠는 kind|name|serial 이다. 위치의 DevSrvsID 는 재부팅마다 바뀌므로 넣지 않는다.
+/// 시리얼이 비어 있으면 #순번으로 구분한다.
 public func assignKeys(_ devices: [Device]) -> [String] {
     var counts: [String: Int] = [:]
     return devices.map { device in
-        let base = "\(device.kind)|\(device.name)|\(device.location)|\(device.serial)"
+        let serial = compactKeyPart(device.serial)
+        let base = "\(device.kind)|\(compactKeyPart(device.name))|\(serial)"
+        if serial.isEmpty {
+            let next = (counts[base] ?? 0) + 1
+            counts[base] = next
+            return base + "#\(next)"
+        }
         let next = (counts[base] ?? 0) + 1
         counts[base] = next
         return next == 1 ? base : base + "#\(next)"
@@ -126,6 +161,46 @@ public func deviceIsOn(_ device: Device) -> Bool {
         if !colors.isEmpty && colors.allSatisfy({ $0 == .black }) { return false }
     }
     return true
+}
+
+public func directBlack(_ device: Device) -> Bool {
+    guard let mode = device.activeMode else { return false }
+    guard mode.name.compare("Direct", options: .caseInsensitive) == .orderedSame else { return false }
+    let colors = mode.colorMode == .perLed ? device.leds : mode.colors
+    return !colors.isEmpty && colors.allSatisfy { $0 == .black }
+}
+
+public enum LightDisplay: Equatable, Sendable { case on, off, unknown }
+
+/// 이번 실행에서 쓴 값이 있으면 그것을, 없으면 저장한 마지막 성공 값을 보여 준다.
+/// 둘 다 없고 Direct·검정이면 모름이다.
+public func lightDisplay(device: Device, saved: Power?, appliedThisRun: Power?) -> LightDisplay {
+    if let appliedThisRun { return appliedThisRun == .on ? .on : .off }
+    if let saved { return saved == .on ? .on : .off }
+    if directBlack(device) { return .unknown }
+    return deviceIsOn(device) ? .on : .off
+}
+
+public func actionsEnabled(phase: Banner, busy: Bool) -> Bool {
+    !busy && phase != .failed && phase != .foreign
+}
+
+public func problemNames(_ results: [DeviceResult]) -> [String] {
+    results.filter { $0.outcome == "failed" || $0.outcome == "notPossible" }.map(\.name)
+}
+
+public func presentedPhase(requested: Banner, listFailed: Bool, deviceCount: Int) -> Banner {
+    if listFailed { return .failed }
+    if requested == .failed || requested == .foreign { return requested }
+    return banner(deviceCount: deviceCount, phase: requested)
+}
+
+public func launchedAtLogin(event: NSAppleEventDescriptor?) -> Bool {
+    guard let event, event.eventID == AEEventID(0x6F617070) else { return false }
+    let lgit = OSType(0x6C676974)
+    if event.paramDescriptor(forKeyword: AEKeyword(lgit)) != nil { return true }
+    if let prop = event.paramDescriptor(forKeyword: AEKeyword(0x70726474)), prop.enumCodeValue == lgit { return true }
+    return false
 }
 
 public enum ActionKind: Equatable, Sendable { case mode, impossible }
@@ -224,6 +299,12 @@ public enum Planner {
 
 public struct DeviceResult: Equatable, Sendable {
     public var key, name, outcome, reason: String
+    public init(key: String, name: String, outcome: String, reason: String) {
+        self.key = key
+        self.name = name
+        self.outcome = outcome
+        self.reason = reason
+    }
 }
 
 public enum ApplyError: Error, Equatable { case disconnected }
@@ -270,6 +351,7 @@ extension SDKClient {
                 continue
             }
             results.append(DeviceResult(key: key, name: device.name, outcome: "done", reason: action.reason))
+            saved.applied[key] = power
         }
         if updatePower { saved.power = power }
         return results

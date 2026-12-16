@@ -50,6 +50,104 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(startupAction(foreignRunning: true, foreignPortOpen: true), .adopt)
         XCTAssertEqual(startupAction(foreignRunning: true, foreignPortOpen: false), .refuse)
         XCTAssertEqual(startupAction(foreignRunning: false, foreignPortOpen: false), .launch)
+        XCTAssertEqual(startupAction(foreignRunning: false, foreignPortOpen: true), .adopt)
+    }
+
+    func testKeysIgnoreDevSrvsIDAndKeepSavedState() {
+        func list(_ id: String) -> [Device] {
+            [
+                Device(index: 0, name: "Razer Mouse", serial: "SN 1", location: "HID: DevSrvsID:\(id)", kind: 6),
+                Device(index: 1, name: "Pad", serial: "  ", location: "HID: DevSrvsID:\(id)9", kind: 6),
+            ]
+        }
+        let first = assignKeys(list("10"))
+        let second = assignKeys(list("99"))
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(first, ["6|RazerMouse|SN1", "6|Pad|#1"])
+        XCTAssertFalse(first.joined().contains("DevSrvsID"))
+        var saved = SavedState()
+        saved.excluded = [first[0]]
+        saved.originals[first[1]] = Original(modeName: "Static", modeColors: [.white], ledColors: [], speed: 1, brightness: 2, direction: 0, trusted: true)
+        XCTAssertTrue(saved.excluded.contains(second[0]))
+        XCTAssertEqual(saved.originals[second[1]]?.modeName, "Static")
+    }
+
+    func testDisplayUsesSavedApplyAndUnknownBlack() {
+        let device = Device(index: 0, name: "Mouse", active: 0, modes: [
+            Mode(index: 0, name: "Direct", colorMode: .perLed),
+        ], leds: [.black])
+        XCTAssertEqual(lightDisplay(device: device, saved: .on, appliedThisRun: nil), .on)
+        XCTAssertEqual(lightDisplay(device: device, saved: nil, appliedThisRun: nil), .unknown)
+        XCTAssertEqual(lightDisplay(device: device, saved: .off, appliedThisRun: .on), .on)
+        let off = Device(index: 0, name: "Mouse", active: 0, modes: [Mode(index: 0, name: "Off")])
+        XCTAssertEqual(lightDisplay(device: off, saved: nil, appliedThisRun: nil), .off)
+    }
+
+    func testFailureStaysFailedAndNamesDevices() {
+        XCTAssertEqual(presentedPhase(requested: .ready, listFailed: true, deviceCount: 0), .failed)
+        XCTAssertEqual(presentedPhase(requested: .ready, listFailed: false, deviceCount: 0), .empty)
+        XCTAssertEqual(presentedPhase(requested: .foreign, listFailed: false, deviceCount: 0), .foreign)
+        let names = problemNames([
+            DeviceResult(key: "a", name: "Mouse", outcome: "failed", reason: "verify-failed"),
+            DeviceResult(key: "b", name: "Pad", outcome: "done", reason: "off-mode"),
+            DeviceResult(key: "c", name: "Strip", outcome: "notPossible", reason: "no-off-mode"),
+        ])
+        XCTAssertEqual(names, ["Mouse", "Strip"])
+        XCTAssertFalse(actionsEnabled(phase: .failed, busy: false))
+        XCTAssertFalse(actionsEnabled(phase: .foreign, busy: false))
+        XCTAssertTrue(actionsEnabled(phase: .ready, busy: false))
+    }
+
+    func testForeignPathAndOrphanDecision() {
+        let bundle = "/Apps/LED Switch.app"
+        let inside = bundle + "/Contents/Resources/OpenRGB/arm64/OpenRGB.app/Contents/MacOS/OpenRGB"
+        XCTAssertTrue(isForeignOpenRGB(executablePath: "/tmp/OpenRGB", ownBundlePath: bundle))
+        XCTAssertFalse(isForeignOpenRGB(executablePath: inside, ownBundlePath: bundle))
+        XCTAssertFalse(isForeignOpenRGB(executablePath: "/usr/bin/ls", ownBundlePath: bundle))
+        XCTAssertTrue(foreignOpenRGBRunning(paths: ["/usr/bin/ls", "/opt/OpenRGB"], ownBundlePath: bundle))
+        XCTAssertTrue(shouldReapOrphan(owner: ProcessSnap(pid: 5, ppid: 1, path: inside), bundlePath: bundle))
+        XCTAssertFalse(shouldReapOrphan(owner: ProcessSnap(pid: 5, ppid: 40, path: inside), bundlePath: bundle))
+        XCTAssertFalse(shouldReapOrphan(owner: ProcessSnap(pid: 5, ppid: 1, path: "/tmp/OpenRGB"), bundlePath: bundle))
+        XCTAssertFalse(shouldReapOrphan(owner: ProcessSnap(pid: 5, ppid: 1, path: bundle + "/Contents/MacOS/LEDSwitch"), bundlePath: bundle))
+        let nfc = "/Apps/LED 스위치.app"
+        let decomposed = nfc.decomposedStringWithCanonicalMapping + "/Contents/Resources/OpenRGB/arm64/OpenRGB.app/Contents/MacOS/OpenRGB"
+        XCTAssertFalse(isForeignOpenRGB(executablePath: decomposed, ownBundlePath: nfc))
+        XCTAssertTrue(shouldReapOrphan(owner: ProcessSnap(pid: 7, ppid: 1, path: decomposed), bundlePath: nfc))
+    }
+
+    func testProcessListSeesThisProcess() {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let path = executablePath(pid)
+        XCTAssertNotNil(path)
+        XCTAssertFalse(path?.isEmpty ?? true)
+        XCTAssertGreaterThan(parentPid(pid) ?? 0, 0)
+        XCTAssertTrue(executablePaths().contains(path ?? ""))
+    }
+
+    func testLoginLaunchDescriptors() {
+        let open = NSAppleEventDescriptor(eventClass: AEEventClass(0x61657674), eventID: AEEventID(0x6F617070), targetDescriptor: nil, returnID: -1, transactionID: 0)
+        XCTAssertFalse(launchedAtLogin(event: open))
+        open.setParam(NSAppleEventDescriptor(boolean: true), forKeyword: AEKeyword(0x6C676974))
+        XCTAssertTrue(launchedAtLogin(event: open))
+
+        let prop = NSAppleEventDescriptor(eventClass: AEEventClass(0x61657674), eventID: AEEventID(0x6F617070), targetDescriptor: nil, returnID: -1, transactionID: 0)
+        prop.setParam(NSAppleEventDescriptor(enumCode: OSType(0x6C676974)), forKeyword: AEKeyword(0x70726474))
+        XCTAssertTrue(launchedAtLogin(event: prop))
+        prop.setParam(NSAppleEventDescriptor(enumCode: OSType(0x6F746865)), forKeyword: AEKeyword(0x70726474))
+        XCTAssertFalse(launchedAtLogin(event: prop))
+
+        let other = NSAppleEventDescriptor(eventClass: AEEventClass(0x61657674), eventID: AEEventID(0x6F646F63), targetDescriptor: nil, returnID: -1, transactionID: 0)
+        other.setParam(NSAppleEventDescriptor(boolean: true), forKeyword: AEKeyword(0x6C676974))
+        XCTAssertFalse(launchedAtLogin(event: other))
+    }
+
+    func testSavedStateLoadsWithoutApplied() throws {
+        let json = #"{"power":"off","loginOff":false,"excluded":["6|Mouse|SN"],"originals":{}}"#
+        let state = try JSONDecoder().decode(SavedState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.power, .off)
+        XCTAssertEqual(state.excluded, ["6|Mouse|SN"])
+        XCTAssertTrue(state.applied.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(SavedState.self, from: JSONEncoder().encode(state)).excluded, ["6|Mouse|SN"])
     }
 
     func testEmptyAndFailureBanners() {
@@ -71,6 +169,21 @@ final class ServerTests: XCTestCase {
         XCTAssertThrowsError(try OwnedServer.launch(executable: URL(fileURLWithPath: "/usr/bin/false"), port: freePort(), configDirectory: temp(), timeout: 2)) { error in
             XCTAssertEqual(error as? ServerError, .serverExited)
         }
+    }
+
+    func testStopDuringLaunchKillsProcess() throws {
+        let script = temp().appendingPathComponent("sleep.sh")
+        try "#!/bin/sh\nsleep 30\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        var pid: Int32 = -1
+        XCTAssertThrowsError(try OwnedServer.launch(executable: script, port: freePort(), configDirectory: temp(), timeout: 2) { owned in
+            pid = owned.processIdentifier
+            owned.stop()
+        }) { error in
+            XCTAssertEqual(error as? ServerError, .serverExited)
+        }
+        XCTAssertGreaterThan(pid, 0)
+        XCTAssertNotEqual(kill(pid, 0), 0)
     }
 
     func testPortInUseDoesNotStart() throws {

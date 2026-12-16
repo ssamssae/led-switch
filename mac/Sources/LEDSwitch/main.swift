@@ -28,12 +28,7 @@ func bundledOpenRGB() -> URL? {
 }
 
 func foreignOpenRGB() -> Bool {
-    let mine = Bundle.main.bundlePath
-    return NSWorkspace.shared.runningApplications.contains { app in
-        guard app.executableURL?.lastPathComponent == "OpenRGB" else { return false }
-        let path = app.bundleURL?.path ?? app.executableURL?.path ?? ""
-        return !path.hasPrefix(mine)
-    }
+    foreignOpenRGBRunning(ownBundlePath: Bundle.main.bundlePath)
 }
 
 func matches(_ device: Device, _ filter: String?) -> Bool {
@@ -47,6 +42,7 @@ final class Bridge {
     var saved: SavedState
     var server: OwnedServer?
     var client: SDKClient?
+    var appliedThisRun: [String: Power] = [:]
     private let lock = NSLock()
     private var closed = false
     init() {
@@ -59,6 +55,9 @@ final class Bridge {
         let already = closed
         lock.unlock()
         if already { throw BridgeError.missing }
+        if bundledOpenRGB() != nil {
+            reapOrphanListener(port: ownPort, bundlePath: Bundle.main.bundlePath)
+        }
         let owned: OwnedServer
         let connected: SDKClient
         switch startupAction(foreignRunning: foreignOpenRGB(), foreignPortOpen: portOpen(foreignPort, timeout: 0.3)) {
@@ -70,7 +69,9 @@ final class Bridge {
         case .launch:
             guard let exe = bundledOpenRGB() else { throw BridgeError.missing }
             let config = supportDir().appendingPathComponent("openrgb", isDirectory: true)
-            let launched = try OwnedServer.launch(executable: exe, port: ownPort, configDirectory: config, timeout: 20)
+            let launched = try OwnedServer.launch(executable: exe, port: ownPort, configDirectory: config, timeout: 20) { [weak self] owned in
+                self?.attach(owned)
+            }
             var linked: SDKClient?
             var last: Error = ServerError.timeout
             let deadline = Date().addingTimeInterval(15)
@@ -104,8 +105,17 @@ final class Bridge {
             return matches(device, filter)
         }
         if results.contains(where: { $0.outcome == "done" }) { server?.markWrote() }
-        try? saved.save(stateURL)
+        for result in results where result.outcome == "done" { appliedThisRun[result.key] = power }
+        try saved.save(stateURL)
         return results
+    }
+
+    func attach(_ owned: OwnedServer) {
+        lock.lock()
+        let stopNow = closed
+        if !stopNow { server = owned }
+        lock.unlock()
+        if stopNow { owned.stop() }
     }
 
     func close() {
@@ -158,7 +168,15 @@ func printDevices(_ devices: [Device]) {
 
 func runHeadless(_ command: String, filter: String?) -> Int32 {
     let bridge = Bridge()
-    defer { bridge.close() }
+    let signals = SignalWatch()
+    signals.install(queue: .global()) {
+        bridge.close()
+        exit(0)
+    }
+    defer {
+        signals.cancel()
+        bridge.close()
+    }
     let devices: [Device]
     do { devices = try bridge.open() } catch BridgeError.foreign {
         fputs("foreign\n", stderr)
@@ -196,7 +214,7 @@ func runHeadless(_ command: String, filter: String?) -> Int32 {
 struct Row: Identifiable, Equatable {
     var id: String
     var name: String
-    var on: Bool
+    var display: LightDisplay
     var leftOut: Bool
 }
 
@@ -205,6 +223,7 @@ final class Model: ObservableObject {
     @Published var message = S("장치를 찾는 중이에요.", "Looking for devices…")
     @Published var busy = true
     @Published var loginOff = false
+    @Published var phase: Banner = .searching
     private let bridge = Bridge()
     private let queue = DispatchQueue(label: "ledswitch.work")
     private var started = false
@@ -224,19 +243,24 @@ final class Model: ObservableObject {
         busy = true
         queue.async { [weak self] in
             guard let self else { return }
-            if out && self.bridge.saved.power == .off {
-                _ = try? self.bridge.apply(.on, filter: nil, key: key, updatePower: false)
-            }
-            if out {
-                if !self.bridge.saved.excluded.contains(key) { self.bridge.saved.excluded.append(key) }
-            } else {
-                self.bridge.saved.excluded.removeAll { $0 == key }
-                if self.bridge.saved.power == .off {
-                    _ = try? self.bridge.apply(.off, filter: nil, key: key, updatePower: false)
+            do {
+                var results: [DeviceResult] = []
+                if out && self.bridge.saved.power == .off {
+                    results += try self.bridge.apply(.on, filter: nil, key: key, updatePower: false)
                 }
+                if out {
+                    if !self.bridge.saved.excluded.contains(key) { self.bridge.saved.excluded.append(key) }
+                } else {
+                    self.bridge.saved.excluded.removeAll { $0 == key }
+                    if self.bridge.saved.power == .off {
+                        results += try self.bridge.apply(.off, filter: nil, key: key, updatePower: false)
+                    }
+                }
+                try self.bridge.saved.save(self.bridge.stateURL)
+                self.refresh(phase: .ready, problems: results)
+            } catch {
+                self.refresh(phase: .failed, problems: [])
             }
-            try? self.bridge.saved.save(self.bridge.stateURL)
-            self.refresh(phase: .ready)
         }
     }
 
@@ -247,8 +271,12 @@ final class Model: ObservableObject {
         message = power == .off ? S("끄는 중이에요.", "Turning lights off…") : S("켜는 중이에요.", "Turning lights back on…")
         queue.async { [weak self] in
             guard let self else { return }
-            do { _ = try self.bridge.apply(power, filter: nil) } catch { }
-            self.refresh(phase: .ready)
+            do {
+                let results = try self.bridge.apply(power, filter: nil)
+                self.refresh(phase: .ready, problems: results)
+            } catch {
+                self.refresh(phase: .failed, problems: [])
+            }
         }
     }
 
@@ -264,31 +292,52 @@ final class Model: ObservableObject {
         }
     }
 
-    private func refresh(phase: Banner) {
-        let devices = (try? bridge.client?.devices()) ?? []
+    private func refresh(phase requested: Banner, problems: [DeviceResult] = []) {
+        var listFailed = false
+        let devices: [Device]
+        if requested == .failed || requested == .foreign {
+            devices = []
+        } else if let client = bridge.client {
+            do { devices = try client.devices() } catch {
+                listFailed = true
+                devices = []
+            }
+        } else {
+            listFailed = true
+            devices = []
+        }
         let keys = assignKeys(devices)
         let rows = zip(keys, devices).map { key, device in
-            Row(id: key, name: device.name, on: deviceIsOn(device), leftOut: bridge.saved.excluded.contains(key))
+            Row(id: key, name: device.name,
+                display: lightDisplay(device: device, saved: bridge.saved.applied[key], appliedThisRun: bridge.appliedThisRun[key]),
+                leftOut: bridge.saved.excluded.contains(key))
         }
+        let phase = presentedPhase(requested: requested, listFailed: listFailed, deviceCount: rows.count)
+        let names = problemNames(problems)
         let text: String
-        switch banner(deviceCount: rows.count, phase: phase) {
-        case .searching: text = S("장치를 찾는 중이에요.", "Looking for devices…")
-        case .empty: text = S("불빛을 바꿀 수 있는 장치를 못 찾았어요. 맥북 키보드 조명과 애플 제품은 대상이 아니에요.", "No device with lights I can change. MacBook keyboard backlight and Apple products are not supported.")
-        case .failed: text = S("불빛 프로그램에 연결하지 못했어요.", "Couldn't connect to the lighting program.")
-        case .foreign: text = S("이미 켜져 있는 불빛 프로그램은 건드리지 않았어요.", "Left the lighting program that was already open alone.")
-        case .ready: text = ""
+        if phase == .ready && !names.isEmpty {
+            let joined = names.joined(separator: ", ")
+            text = S("\(joined) 불빛을 바꾸지 못했어요.", "Couldn't change the lights on \(joined).")
+        } else {
+            switch phase {
+            case .searching: text = S("장치를 찾는 중이에요.", "Looking for devices…")
+            case .empty: text = S("불빛을 바꿀 수 있는 장치를 못 찾았어요. 맥북 키보드 조명과 애플 제품은 대상이 아니에요.", "No device with lights I can change. MacBook keyboard backlight and Apple products are not supported.")
+            case .failed: text = S("불빛 프로그램에 연결하지 못했어요.", "Couldn't connect to the lighting program.")
+            case .foreign: text = S("이미 켜져 있는 불빛 프로그램은 건드리지 않았어요.", "Left the lighting program that was already open alone.")
+            case .ready: text = ""
+            }
         }
         DispatchQueue.main.async {
             self.rows = rows
             self.message = text
+            self.phase = phase
             self.busy = false
         }
     }
 }
 
 func launchedAtLogin() -> Bool {
-    guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
-    return event.eventID == AEEventID(0x6F617070) && event.paramDescriptor(forKeyword: AEKeyword(0x6C676974)) != nil
+    LEDCore.launchedAtLogin(event: NSAppleEventManager.shared().currentAppleEvent)
 }
 
 struct ContentView: View {
@@ -304,7 +353,7 @@ struct ContentView: View {
                             HStack {
                                 Text(row.name).lineLimit(1)
                                 Spacer()
-                                Text(row.on ? S("켜짐", "On") : S("꺼짐", "Off")).foregroundStyle(.secondary)
+                                Text(lightLabel(row.display)).foregroundStyle(.secondary)
                                 Toggle(S("빼 둠", "Left out"), isOn: Binding(
                                     get: { row.leftOut },
                                     set: { model.setLeftOut(row.id, $0) }
@@ -321,6 +370,7 @@ struct ContentView: View {
                 big(S("모두 끄기", "Turn all off")) { model.turnOff() }
                 big(S("다시 켜기", "Turn back on")) { model.turnOn() }
             }
+            .frame(height: 56)
             Toggle(S("로그인할 때 다시 끄기", "Turn off again at login"), isOn: Binding(
                 get: { model.loginOff },
                 set: { model.setLogin($0) }
@@ -334,9 +384,33 @@ struct ContentView: View {
 
     private func big(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 56)
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .disabled(model.busy)
+        .buttonStyle(TallButtonStyle())
+        .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+        .disabled(!actionsEnabled(phase: model.phase, busy: model.busy))
+    }
+}
+
+struct TallButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(configuration.isPressed ? Color.accentColor.opacity(0.75) : Color.accentColor)
+            )
+    }
+}
+
+func lightLabel(_ display: LightDisplay) -> String {
+    switch display {
+    case .on: return S("켜짐", "On")
+    case .off: return S("꺼짐", "Off")
+    case .unknown: return S("모름", "Unknown")
     }
 }
 
@@ -357,9 +431,25 @@ extension Model {
     }
 }
 
+final class SignalWatch {
+    private var sources: [DispatchSourceSignal] = []
+    func install(queue: DispatchQueue = .main, _ handler: @escaping () -> Void) {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: queue)
+            source.setEventHandler(handler: handler)
+            source.resume()
+            sources.append(source)
+        }
+    }
+    func cancel() { sources.forEach { $0.cancel() }; sources.removeAll() }
+}
+
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
+    let signals = SignalWatch()
     var window: NSWindow!
+    private var signaled = false
 
     func applicationDidFinishLaunching(_: Notification) {
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -371,6 +461,12 @@ extension Model {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         model.begin()
+        signals.install { [weak self] in
+            guard let self, !self.signaled else { return }
+            self.signaled = true
+            self.model.shutdown()
+            NSApp.terminate(nil)
+        }
         if let delay = closeAfter {
             Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
                 Task { @MainActor in self.window.close() }

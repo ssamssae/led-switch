@@ -68,7 +68,7 @@ The script from before 2.0 is in [script/](script/). Its guide is [script/README
 
 ### 쓰는 법
 
-1. 장치 목록에서 이름과 켜짐/꺼짐을 확인합니다.
+1. 장치 목록에서 이름과 켜짐/꺼짐을 확인합니다. 저장한 상태가 없고 장치가 Direct·검정이면 「모름」으로 보입니다.
 2. 「모두 끄기」를 누르면 목록의 불빛이 꺼지고, 켜기 전 효과를 기억합니다.
 3. 「다시 켜기」를 누르면 기억한 효과로 돌아갑니다. 기억한 효과가 없으면 무지개나 흰색으로 켭니다.
 4. 건드리고 싶지 않은 줄은 「빼 둠」으로 둡니다.
@@ -91,7 +91,7 @@ Turns lights on USB devices off and on. It does not connect to the internet. It 
 
 ### How to use
 
-1. Check each device name and whether it is on or off.
+1. Check each device name and whether it is on or off. If nothing was saved and the device is Direct black, the row says "Unknown."
 2. "Turn all off" turns the listed lights off and remembers the effect from before.
 3. "Turn back on" restores that effect. If none was remembered, it uses a rainbow effect or white.
 4. Set a row to "Left out" when that device should stay untouched.

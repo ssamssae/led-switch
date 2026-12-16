@@ -8,6 +8,7 @@ public enum ServerError: Error, Equatable {
 public final class OwnedServer {
     public let port: Int
     public let ownsProcess: Bool
+    private let lock = NSLock()
     private var process: Process?
     private var wrote = false
 
@@ -17,7 +18,12 @@ public final class OwnedServer {
         self.process = process
     }
 
-    public static func launch(executable: URL, port: Int, configDirectory: URL, timeout: TimeInterval) throws -> OwnedServer {
+    public var processIdentifier: Int32 {
+        lock.lock(); defer { lock.unlock() }
+        return process?.processIdentifier ?? -1
+    }
+
+    public static func launch(executable: URL, port: Int, configDirectory: URL, timeout: TimeInterval, onStart: ((OwnedServer) -> Void)? = nil) throws -> OwnedServer {
         if !FileManager.default.isExecutableFile(atPath: executable.path) { throw ServerError.missingBinary }
         if portOpen(port, timeout: 0.2) { throw ServerError.portInUse }
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
@@ -29,27 +35,31 @@ public final class OwnedServer {
         process.standardOutput = log
         process.standardError = log
         do { try process.run() } catch { throw ServerError.serverExited }
+        let owned = OwnedServer(port: port, ownsProcess: true, process: process)
+        onStart?(owned)
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if !process.isRunning {
-            process.waitUntilExit()
-            throw ServerError.serverExited
-        }
-            if portOpen(port, timeout: 0.2) { return OwnedServer(port: port, ownsProcess: true, process: process) }
+                process.waitUntilExit()
+                throw ServerError.serverExited
+            }
+            if portOpen(port, timeout: 0.2) { return owned }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        if process.isRunning {
-            process.terminate()
-            process.waitUntilExit()
-        }
+        owned.stop()
         throw ServerError.timeout
     }
 
     public func markWrote() { wrote = true }
 
     public func stop() {
+        lock.lock()
+        let process = self.process
+        let shouldWait = wrote
+        self.process = nil
+        lock.unlock()
         guard ownsProcess, let process else { return }
-        if wrote { Thread.sleep(forTimeInterval: 3) }
+        if shouldWait { Thread.sleep(forTimeInterval: 3) }
         let pid = process.processIdentifier
         if process.isRunning {
             process.terminate()
@@ -58,7 +68,6 @@ public final class OwnedServer {
             if process.isRunning { kill(pid, SIGKILL) }
         }
         for child in childPids(pid) { kill(child, SIGTERM) }
-        self.process = nil
     }
 }
 
