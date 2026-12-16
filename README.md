@@ -62,9 +62,10 @@ The script from before 2.0 is in [script/](script/). Its guide is [script/README
 
 ### 받는 법
 
-1. 이 저장소를 받습니다.
-2. `mac/scripts/build-app.sh`를 실행합니다.
-3. 만들어진 `mac/build/LED 스위치.app`을 엽니다.
+1. [릴리스](https://github.com/ssamssae/led-switch/releases/latest)에서 `LEDSwitch-macos.dmg`를 받습니다.
+2. 열어서 「LED 스위치」를 응용 프로그램 폴더로 옮기고 실행합니다. 애플 공증을 받은 앱입니다.
+
+직접 만들려면 이 저장소를 받아 `mac/scripts/build-app.sh`를 실행합니다.
 
 ### 쓰는 법
 
@@ -85,9 +86,10 @@ Turns lights on USB devices off and on. It does not connect to the internet. It 
 
 ### Get the app
 
-1. Clone this repository.
-2. Run `mac/scripts/build-app.sh`.
-3. Open `mac/build/LED 스위치.app`.
+1. Download `LEDSwitch-macos.dmg` from [Releases](https://github.com/ssamssae/led-switch/releases/latest).
+2. Open it, drag "LED 스위치" to Applications, and run it. The app is notarized by Apple.
+
+To build it yourself, clone this repository and run `mac/scripts/build-app.sh`.
 
 ### How to use
 

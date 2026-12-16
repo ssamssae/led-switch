@@ -33,6 +33,8 @@ rm -rf "$APP/Contents/Resources/OpenRGB"
 mkdir -p "$APP/Contents/Resources/OpenRGB"
 unzip -q "$ROOT/build/cache/OpenRGB_1.1_MacOS_ARM64_8e16de2.zip" -d "$APP/Contents/Resources/OpenRGB/arm64"
 unzip -q "$ROOT/build/cache/OpenRGB_1.1_MacOS_Intel_8e16de2.zip" -d "$APP/Contents/Resources/OpenRGB/x86_64"
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp ../LICENSE ../THIRD-PARTY-NOTICES.md THIRD-PARTY-MAC.txt "$APP/Contents/Resources/Licenses/"
 xattr -cr "$APP" || true
 SIGN="${SIGN_IDENTITY:--}"
 TIME=(--timestamp=none)
