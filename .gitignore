@@ -3,3 +3,5 @@ obj/
 .cache/
 dist/
 artifacts/
+mac/.build/
+mac/build/

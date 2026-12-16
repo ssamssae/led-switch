@@ -55,3 +55,51 @@ If a vendor lighting program such as MSI Center or Armoury Crate is on at the sa
 ## Version 1 script
 
 The script from before 2.0 is in [script/](script/). Its guide is [script/README.md](script/README.md).
+
+## 맥
+
+맥에 꽂은 USB 장치의 불빛을 끄고 켭니다. 인터넷에 연결하지 않습니다. macOS 13 이상이 필요하고, 애플 칩과 인텔 맥을 모두 지원합니다.
+
+### 받는 법
+
+1. [릴리스](https://github.com/ssamssae/led-switch/releases/latest)에서 `LEDSwitch-macos.dmg`를 받습니다.
+2. 열어서 「LED 스위치」를 응용 프로그램 폴더로 옮기고 실행합니다. 애플 공증을 받은 앱입니다.
+
+직접 만들려면 이 저장소를 받아 `mac/scripts/build-app.sh`를 실행합니다.
+
+### 쓰는 법
+
+1. 장치 목록에서 이름과 켜짐/꺼짐을 확인합니다. 저장한 상태가 없고 장치가 Direct·검정이면 「모름」으로 보입니다.
+2. 「모두 끄기」를 누르면 목록의 불빛이 꺼지고, 끄기 전 효과를 기억합니다.
+3. 「다시 켜기」를 누르면 기억한 효과로 돌아갑니다. 기억한 효과가 없으면 무지개나 흰색으로 켭니다.
+4. 건드리고 싶지 않은 줄은 「빼 둠」으로 둡니다.
+5. 「로그인할 때 다시 끄기」는 기본으로 꺼져 있습니다. 켜면 로그인할 때 이 앱이 다시 불빛을 끕니다.
+6. 창을 닫으면 앱이 꺼지고, 이 앱이 띄운 불빛 프로그램도 같이 꺼집니다.
+
+### 한계
+
+OpenRGB가 지원하는 USB 마우스·키보드·받침만 바뀝니다. 맥북 키보드 조명과 애플 제품은 대상이 아닙니다. 관리자 권한이나 드라이버를 설치하지 않습니다. 이미 켜 둔 OpenRGB가 있으면 그 프로세스는 끄거나 다시 띄우지 않습니다. 제조사 조명 프로그램과 같이 켜 두면 서로 덮어쓸 수 있습니다.
+
+## Mac
+
+Turns lights on USB devices off and on. It does not connect to the internet. It needs macOS 13 or later and runs on both Apple silicon and Intel Macs.
+
+### Get the app
+
+1. Download `LEDSwitch-macos.dmg` from [Releases](https://github.com/ssamssae/led-switch/releases/latest).
+2. Open it, drag "LED 스위치" to Applications, and run it. The app is notarized by Apple.
+
+To build it yourself, clone this repository and run `mac/scripts/build-app.sh`.
+
+### How to use
+
+1. Check each device name and whether it is on or off. If nothing was saved and the device is Direct black, the row says "Unknown."
+2. "Turn all off" turns the listed lights off and remembers the effect from before.
+3. "Turn back on" restores that effect. If none was remembered, it uses a rainbow effect or white.
+4. Set a row to "Left out" when that device should stay untouched.
+5. "Turn off again at login" is off by default. When it is on, the app turns the lights off again at login.
+6. Closing the window quits the app and the lighting program this app started.
+
+### Limits
+
+Only USB mice, keyboards, and stands that OpenRGB supports can change. MacBook keyboard backlight and Apple products are not supported. The app does not ask for an administrator password and does not install a driver. If OpenRGB is already open, this app does not stop or restart that process. A vendor lighting program that is open at the same time can overwrite these changes.
