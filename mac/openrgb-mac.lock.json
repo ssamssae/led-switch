@@ -1,0 +1,20 @@
+{
+  "version": "1.1",
+  "sourceTag": "release_1.1",
+  "sourceCommit": "8e16de2",
+  "source": "https://codeberg.org/OpenRGB/OpenRGB/src/tag/release_1.1",
+  "builds": [
+    {
+      "arch": "arm64",
+      "file": "OpenRGB_1.1_MacOS_ARM64_8e16de2.zip",
+      "url": "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_MacOS_ARM64_8e16de2.zip",
+      "sha256": "b370d3365eaae8b6a9217e7d1b1ffd5fb6ddffaaff3395fd3cac3673df83191f"
+    },
+    {
+      "arch": "x86_64",
+      "file": "OpenRGB_1.1_MacOS_Intel_8e16de2.zip",
+      "url": "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_MacOS_Intel_8e16de2.zip",
+      "sha256": "5b30d3c97bced335a40593319cb4c045f1ad818a0e0ddefd92350a695a7a6fc4"
+    }
+  ]
+}

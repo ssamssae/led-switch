@@ -9,6 +9,8 @@ LED Switch is an independent project, not affiliated with the OpenRGB developers
 - 소스: https://codeberg.org/OpenRGB/OpenRGB/src/tag/release_1.1
 - 같이 내는 소스 묶음: OpenRGB-1.1-source.tar.gz
 - 윈도 실행 파일 묶음에는 라이선스 파일이 없습니다. 아래 전문은 소스 태그 release_1.1 의 openrgb/LICENSE 입니다.
+- 맥 실행 파일은 공식 빌드 OpenRGB_1.1_MacOS_ARM64_8e16de2.zip 과 OpenRGB_1.1_MacOS_Intel_8e16de2.zip 입니다. 맥 앱은 이 파일을 고치지 않고 안에 넣습니다. 해시는 mac/openrgb-mac.lock.json 입니다.
+- Mac builds ship the official OpenRGB_1.1_MacOS_ARM64_8e16de2.zip and OpenRGB_1.1_MacOS_Intel_8e16de2.zip archives unchanged. The checksums are in mac/openrgb-mac.lock.json.
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 2, June 1991
