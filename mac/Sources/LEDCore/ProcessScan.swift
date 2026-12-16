@@ -48,11 +48,11 @@ public func executablePaths() -> [String] {
     let guess = proc_listallpids(nil, 0)
     if guess <= 0 { return [] }
     var pids = [Int32](repeating: 0, count: Int(guess) + 32)
-    let bytes = pids.withUnsafeMutableBytes { raw in
+    let pidCount = pids.withUnsafeMutableBytes { raw in
         proc_listallpids(raw.baseAddress, Int32(raw.count))
     }
-    if bytes <= 0 { return [] }
-    let count = min(pids.count, Int(bytes) / MemoryLayout<Int32>.size)
+    if pidCount <= 0 { return [] }
+    let count = min(pids.count, Int(pidCount))
     var paths: [String] = []
     for pid in pids.prefix(count) where pid > 0 {
         if let path = executablePath(pid) { paths.append(path) }

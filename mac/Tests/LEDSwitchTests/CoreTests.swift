@@ -124,6 +124,11 @@ final class PlannerTests: XCTestCase {
         XCTAssertTrue(executablePaths().contains(path ?? ""))
     }
 
+    func testProcessListIncludesLaunchd() {
+        XCTAssertEqual(executablePath(1), "/sbin/launchd")
+        XCTAssertTrue(executablePaths().contains("/sbin/launchd"))
+    }
+
     func testLoginLaunchDescriptors() {
         let open = NSAppleEventDescriptor(eventClass: AEEventClass(0x61657674), eventID: AEEventID(0x6F617070), targetDescriptor: nil, returnID: -1, transactionID: 0)
         XCTAssertFalse(launchedAtLogin(event: open))
@@ -196,6 +201,60 @@ final class ServerTests: XCTestCase {
             XCTAssertEqual(error as? ServerError, .portInUse)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    func testNextPortAfterServerExit() throws {
+        let first = freePort()
+        var second = freePort()
+        if second == first { second = freePort() }
+        XCTAssertNotEqual(first, second)
+        let dir = temp()
+        let script = try listenerScript(dir: dir, failPort: first)
+        var pids: [Int32] = []
+        defer { for pid in pids { kill(pid, SIGKILL) } }
+        let owned = try launchAcrossPorts(executable: script, ports: [first, second], configDirectory: dir, timeout: 3, isClosed: { false }) { started in
+            pids.append(started.processIdentifier)
+        }
+        defer { owned.stop() }
+        XCTAssertEqual(owned.port, second)
+        XCTAssertTrue(portOpen(owned.port, timeout: 0.5))
+    }
+
+    func testNextPortAfterPortInUse() throws {
+        let held = try HeldPort()
+        defer { held.close() }
+        let next = freePort()
+        XCTAssertNotEqual(held.port, next)
+        let dir = temp()
+        let script = try listenerScript(dir: dir, failPort: nil)
+        var pids: [Int32] = []
+        defer { for pid in pids { kill(pid, SIGKILL) } }
+        let owned = try launchAcrossPorts(executable: script, ports: [held.port, next], configDirectory: dir, timeout: 3, isClosed: { false }) { started in
+            pids.append(started.processIdentifier)
+        }
+        defer { owned.stop() }
+        XCTAssertEqual(owned.port, next)
+        XCTAssertFalse(pids.isEmpty)
+    }
+
+    func testNoNextPortWhenClosed() throws {
+        let held = try HeldPort()
+        defer { held.close() }
+        let next = freePort()
+        let dir = temp()
+        let marker = dir.appendingPathComponent("ran")
+        let script = dir.appendingPathComponent("mark.sh")
+        try "#!/bin/sh\ntouch '\(marker.path)'\nsleep 30\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        var checks = 0
+        XCTAssertThrowsError(try launchAcrossPorts(executable: script, ports: [held.port, next], configDirectory: dir, timeout: 2, isClosed: {
+            checks += 1
+            return checks > 1
+        })) { error in
+            XCTAssertTrue(error is LaunchClosed)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+        XCTAssertEqual(checks, 2)
     }
 }
 
@@ -411,6 +470,64 @@ private func boundPort(closeAfter: Bool = false) throws -> Int {
     let port = Int(UInt16(bigEndian: named.sin_port))
     if closeAfter { Darwin.close(fd) }
     return port
+}
+
+private func listenerScript(dir: URL, failPort: Int?) throws -> URL {
+    let script = dir.appendingPathComponent("listen.sh")
+    let fail = failPort.map(String.init) ?? ""
+    let body = """
+    #!/bin/sh
+    port=""
+    prev=""
+    for arg in "$@"; do
+      if [ "$prev" = "--server-port" ]; then
+        port=$arg
+      fi
+      prev=$arg
+    done
+    if [ -n "\(fail)" ] && [ "$port" = "\(fail)" ]; then
+      exit 1
+    fi
+    exec /usr/bin/python3 -c 'import socket,sys,time
+    s=socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", int(sys.argv[1])))
+    s.listen(8)
+    time.sleep(30)' "$port"
+    """
+    try body.write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    return script
+}
+
+private final class HeldPort {
+    let fd: Int32
+    let port: Int
+    init() throws {
+        let sock = socket(AF_INET, SOCK_STREAM, 0)
+        fd = sock
+        if sock < 0 { throw SDKError.closed }
+        var one: Int32 = 1
+        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &addr) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(sock, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        if bound != 0 || Darwin.listen(sock, 1) != 0 {
+            Darwin.close(sock)
+            throw SDKError.closed
+        }
+        var named = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &named) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.getsockname(sock, $0, &length) }
+        }
+        port = Int(UInt16(bigEndian: named.sin_port))
+    }
+    func close() { Darwin.close(fd) }
 }
 
 private func temp() -> URL {

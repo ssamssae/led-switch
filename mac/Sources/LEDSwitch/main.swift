@@ -6,7 +6,6 @@ import SwiftUI
 let korean = Locale.preferredLanguages.first?.hasPrefix("ko") ?? false
 func S(_ ko: String, _ en: String) -> String { korean ? ko : en }
 
-private let ownPort = 26742
 private let foreignPort = 6742
 private var closeAfter: Double?
 
@@ -56,7 +55,10 @@ final class Bridge {
         lock.unlock()
         if already { throw BridgeError.missing }
         if bundledOpenRGB() != nil {
-            reapOrphanListener(port: ownPort, bundlePath: Bundle.main.bundlePath)
+            let bundle = Bundle.main.bundlePath
+            for port in ownListenerPorts {
+                reapOrphanListener(port: port, bundlePath: bundle)
+            }
         }
         let owned: OwnedServer
         let connected: SDKClient
@@ -69,14 +71,21 @@ final class Bridge {
         case .launch:
             guard let exe = bundledOpenRGB() else { throw BridgeError.missing }
             let config = supportDir().appendingPathComponent("openrgb", isDirectory: true)
-            let launched = try OwnedServer.launch(executable: exe, port: ownPort, configDirectory: config, timeout: 20) { [weak self] owned in
-                self?.attach(owned)
+            let launched: OwnedServer
+            do {
+                launched = try launchAcrossPorts(executable: exe, ports: ownListenerPorts, configDirectory: config, timeout: 20, isClosed: { [weak self] in
+                    self?.alreadyClosed() ?? true
+                }) { [weak self] owned in
+                    self?.attach(owned)
+                }
+            } catch is LaunchClosed {
+                throw BridgeError.missing
             }
             var linked: SDKClient?
             var last: Error = ServerError.timeout
             let deadline = Date().addingTimeInterval(15)
             while Date() < deadline && linked == nil {
-                do { linked = try SDKClient.connect(port: ownPort, name: "LED Switch", timeout: 2) } catch {
+                do { linked = try SDKClient.connect(port: launched.port, name: "LED Switch", timeout: 2) } catch {
                     last = error
                     Thread.sleep(forTimeInterval: 0.2)
                 }
@@ -108,6 +117,12 @@ final class Bridge {
         for result in results where result.outcome == "done" { appliedThisRun[result.key] = power }
         try saved.save(stateURL)
         return results
+    }
+
+    func alreadyClosed() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed
     }
 
     func attach(_ owned: OwnedServer) {
@@ -283,8 +298,8 @@ final class Model: ObservableObject {
     private func load(applyOff: Bool) {
         do {
             _ = try bridge.open()
-            if applyOff { _ = try bridge.apply(.off, filter: nil) }
-            refresh(phase: .ready)
+            let problems = applyOff ? try bridge.apply(.off, filter: nil) : []
+            refresh(phase: .ready, problems: problems)
         } catch BridgeError.foreign {
             refresh(phase: .foreign)
         } catch {
@@ -396,13 +411,28 @@ struct ContentView: View {
 
 struct TallButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
+        TallButtonFace(configuration: configuration)
+    }
+}
+
+private struct TallButtonFace: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.white.opacity(isEnabled ? 1 : 0.55))
             .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(configuration.isPressed ? Color.accentColor.opacity(0.75) : Color.accentColor)
+                    .fill(background)
             )
+    }
+
+    private var background: Color {
+        if !isEnabled { return Color(white: 0.62) }
+        if configuration.isPressed { return Color.accentColor.opacity(0.75) }
+        return Color.accentColor
     }
 }
 

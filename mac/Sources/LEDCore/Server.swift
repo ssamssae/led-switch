@@ -5,6 +5,25 @@ public enum ServerError: Error, Equatable {
     case missingBinary, portInUse, serverExited, timeout
 }
 
+public let ownListenerPorts = [26742, 26743, 26744]
+
+public struct LaunchClosed: Error, Equatable {}
+
+/// `serverExited` 또는 `portInUse` 이면 다음 포트를 한 번 더 시도한다.
+/// 이미 닫힌 뒤에는 다음 포트를 시도하지 않는다.
+public func launchAcrossPorts(executable: URL, ports: [Int], configDirectory: URL, timeout: TimeInterval, isClosed: () -> Bool, onStart: ((OwnedServer) -> Void)? = nil) throws -> OwnedServer {
+    var last: Error = ServerError.serverExited
+    for port in ports {
+        if isClosed() { throw LaunchClosed() }
+        do {
+            return try OwnedServer.launch(executable: executable, port: port, configDirectory: configDirectory, timeout: timeout, onStart: onStart)
+        } catch let error as ServerError where error == .portInUse || error == .serverExited {
+            last = error
+        }
+    }
+    throw last
+}
+
 public final class OwnedServer {
     public let port: Int
     public let ownsProcess: Bool
