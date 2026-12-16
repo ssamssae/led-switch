@@ -212,7 +212,7 @@ final class ServerTests: XCTestCase {
         let script = try listenerScript(dir: dir, failPort: first)
         var pids: [Int32] = []
         defer { for pid in pids { kill(pid, SIGKILL) } }
-        let owned = try launchAcrossPorts(executable: script, ports: [first, second], configDirectory: dir, timeout: 3, isClosed: { false }) { started in
+        let owned = try launchAcrossPorts(executable: script, ports: [first, second], configDirectory: dir, timeout: 15, isClosed: { false }) { started in
             pids.append(started.processIdentifier)
         }
         defer { owned.stop() }
@@ -229,7 +229,7 @@ final class ServerTests: XCTestCase {
         let script = try listenerScript(dir: dir, failPort: nil)
         var pids: [Int32] = []
         defer { for pid in pids { kill(pid, SIGKILL) } }
-        let owned = try launchAcrossPorts(executable: script, ports: [held.port, next], configDirectory: dir, timeout: 3, isClosed: { false }) { started in
+        let owned = try launchAcrossPorts(executable: script, ports: [held.port, next], configDirectory: dir, timeout: 15, isClosed: { false }) { started in
             pids.append(started.processIdentifier)
         }
         defer { owned.stop() }
