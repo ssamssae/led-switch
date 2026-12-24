@@ -3,6 +3,54 @@
 LED 스위치는 OpenRGB 개발자와 관계없는 개인 프로젝트입니다.
 LED Switch is an independent project, not affiliated with the OpenRGB developers.
 
+## 맥 앱에 든 라이브러리 / Libraries in the Mac app
+
+맥 앱(LEDSwitch-macos.dmg)은 OpenRGB 1.1 공식 맥 빌드 두 개를 고치지 않고 넣습니다(mac/scripts/build-app.sh, mac/openrgb-mac.lock.json). 아래 표는 그 두 빌드에 든 라이브러리입니다. LED 스위치 맥 앱 자체는 다른 Swift 꾸러미를 쓰지 않습니다(mac/Package.swift).
+The Mac app (LEDSwitch-macos.dmg) carries the two official OpenRGB 1.1 Mac builds unchanged. The table lists the libraries inside those two builds. The LED Switch Mac app itself uses no other Swift package.
+
+- 「확인 안 됨」은 이 저장소와 공식 빌드 파일에서 판 번호를 찾지 못했다는 뜻입니다. / "확인 안 됨" (not confirmed) means the version was not found in this repository or in the official build files.
+- † 표시 판은 두 공식 빌드 파일 안에 남은 글자에서 읽었습니다. 읽은 파일의 sha256 은 아래 두 값이고 mac/openrgb-mac.lock.json 과 같습니다. / Versions marked † were read from text left inside both official build files. The files read have the sha256 values below, the same as in mac/openrgb-mac.lock.json.
+  - OpenRGB_1.1_MacOS_ARM64_8e16de2.zip: b370d3365eaae8b6a9217e7d1b1ffd5fb6ddffaaff3395fd3cac3673df83191f
+  - OpenRGB_1.1_MacOS_Intel_8e16de2.zip: 5b30d3c97bced335a40593319cb4c045f1ad818a0e0ddefd92350a695a7a6fc4
+- 라이선스 전문은 mac/THIRD-PARTY-MAC.txt 와 이 파일의 아래 절에 있습니다. / Full license texts are in mac/THIRD-PARTY-MAC.txt and in the sections below.
+- 이 표가 담는 것과 같은지 보는 검사: python3 build/check-mac-notices.py / Check that this table matches what ships: python3 build/check-mac-notices.py
+
+| 이름 / Name | 판 / Version | 출처 / Source | 라이선스 / License | 든 파일 / Files |
+| --- | --- | --- | --- | --- |
+| OpenRGB | 1.1 | https://codeberg.org/OpenRGB/OpenRGB/src/tag/release_1.1 | GPL-2.0-or-later | OpenRGB_1.1_MacOS_ARM64_8e16de2.zip, OpenRGB_1.1_MacOS_Intel_8e16de2.zip |
+| Qt Base (qtbase) | 6.11.0 | https://github.com/qt/qtbase/tree/v6.11.0 | LGPL-3.0-only | QtCore, QtGui, QtWidgets, QtOpenGL, QtDBus, QtNetwork |
+| Qt 5 Compatibility (qt5compat) | 6.11.0 | https://github.com/qt/qt5compat/tree/v6.11.0 | LGPL-3.0-only | QtCore5Compat |
+| Qt Declarative (qtdeclarative) | 6.11.0 | https://github.com/qt/qtdeclarative/tree/v6.11.0 | LGPL-3.0-only | QtQml, QtQmlMeta, QtQmlModels, QtQmlWorkerScript, QtQuick |
+| Qt SVG (qtsvg) | 6.11.0 | https://github.com/qt/qtsvg/tree/v6.11.0 | LGPL-3.0-only | QtSvg |
+| Qt PDF (qtwebengine) | 6.11.0 | https://github.com/qt/qtwebengine/tree/v6.11.0 | LGPL-3.0-only, with PDFium (BSD-3-Clause, Apache-2.0) and other Chromium parts | QtPdf |
+| Qt Virtual Keyboard (qtvirtualkeyboard) | 6.11.0 | https://github.com/qt/qtvirtualkeyboard/tree/v6.11.0 | GPL-3.0-only | QtVirtualKeyboard, QtVirtualKeyboardQml |
+| Qt Image Formats (qtimageformats) | 6.11.0 | https://github.com/qt/qtimageformats/tree/v6.11.0 | LGPL-3.0-only | imageformats plugins |
+| libb2 | 확인 안 됨 | https://github.com/BLAKE2/libb2 | CC0-1.0 | libb2.1.dylib |
+| Brotli | 확인 안 됨 | https://github.com/google/brotli | MIT | libbrotlicommon.1.dylib, libbrotlidec.1.dylib |
+| OpenSSL | 3.6.2 † | https://github.com/openssl/openssl | Apache-2.0 | libcrypto.3.dylib, libssl.3.dylib |
+| D-Bus | 1.16.2 † | https://gitlab.freedesktop.org/dbus/dbus | AFL-2.1 OR GPL-2.0-or-later | libdbus-1.3.dylib |
+| double-conversion | 확인 안 됨 | https://github.com/google/double-conversion | BSD-3-Clause | libdouble-conversion.3.dylib |
+| FreeType | 확인 안 됨 | https://gitlab.freedesktop.org/freetype/freetype | FTL (FreeType License) | libfreetype.6.dylib |
+| GLib | 2.88.0 † | https://gitlab.gnome.org/GNOME/glib | LGPL-2.1-or-later | libgio-2.0.0.dylib, libglib-2.0.0.dylib, libgmodule-2.0.0.dylib, libgobject-2.0.0.dylib, libgthread-2.0.0.dylib |
+| Graphite2 | 확인 안 됨 | https://github.com/silnrsi/graphite | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later | libgraphite2.3.dylib |
+| HarfBuzz | 확인 안 됨 | https://github.com/harfbuzz/harfbuzz | MIT | libharfbuzz.0.dylib |
+| hidapi-hotplug | 0.16.0 | https://github.com/libusb/hidapi | GPL-3.0-only OR BSD-3-Clause OR HIDAPI | libhidapi-hotplug.0.dylib |
+| ICU | 78 (세부 판 확인 안 됨) | https://github.com/unicode-org/icu | Unicode-3.0 | libicudata.78.dylib, libicui18n.78.dylib, libicuuc.78.dylib |
+| GNU gettext (libintl) | 1.0 † | https://www.gnu.org/software/gettext/ | LGPL-2.1-or-later | libintl.8.dylib |
+| JasPer | 4.2.9 † | https://github.com/jasper-software/jasper | JasPer-2.0 | libjasper.7.dylib |
+| libjpeg-turbo | 3.1.4.1 † | https://github.com/libjpeg-turbo/libjpeg-turbo | IJG AND Zlib AND BSD-3-Clause | libjpeg.8.dylib |
+| Little CMS 2 | 확인 안 됨 | https://github.com/mm2/Little-CMS | MIT | liblcms2.2.dylib |
+| XZ Utils (liblzma) | 확인 안 됨 | https://github.com/tukaani-project/xz | 0BSD | liblzma.5.dylib |
+| Mbed TLS | 3.6.6 | https://github.com/Mbed-TLS/mbedtls/tree/mbedtls-3.6.6 | Apache-2.0 OR GPL-2.0-or-later | libmbedcrypto.16.dylib, libmbedtls.21.dylib, libmbedx509.7.dylib |
+| MD4C | 확인 안 됨 | https://github.com/mity/md4c | MIT | libmd4c.0.dylib |
+| libmng | 확인 안 됨 | https://sourceforge.net/projects/libmng/ | Zlib-style (libmng) | libmng.2.dylib |
+| PCRE2 | 10.47 † | https://github.com/PCRE2Project/pcre2 | BSD-3-Clause | libpcre2-16.0.dylib, libpcre2-8.0.dylib |
+| libpng | 1.6.58 † | https://github.com/pnggroup/libpng | libpng-2.0 | libpng16.16.dylib |
+| libwebp | 확인 안 됨 | https://chromium.googlesource.com/webm/libwebp | BSD-3-Clause | libwebp.7.dylib, libwebpdemux.2.dylib, libwebpmux.3.dylib, libsharpyuv.0.dylib |
+| LibTIFF | 4.7.1 † | https://gitlab.com/libtiff/libtiff | libtiff | libtiff.6.dylib |
+| libusb | 확인 안 됨 | https://github.com/libusb/libusb | LGPL-2.1-or-later | libusb-1.0.0.dylib |
+| Zstandard | 확인 안 됨 | https://github.com/facebook/zstd | BSD-3-Clause OR GPL-2.0-only | libzstd.1.dylib |
+
 ## OpenRGB 1.1
 
 - 라이선스: GPL-2.0-or-later
