@@ -5,6 +5,7 @@
 저장소 글만으로 본다: mac/openrgb-mac.lock.json, mac/scripts/build-app.sh,
 mac/Package.swift, mac/THIRD-PARTY-MAC.txt.
 --zip 을 주거나 mac/build/cache 에 잠금 파일의 zip 이 있으면 그 안의 파일 목록과도 맞춘다.
+종료값: 0 같음, 1 다름, 2 인자가 틀림(값 없는 --zip, 모르는 인자, 없는 파일).
 """
 import hashlib
 import json
@@ -16,6 +17,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADING = "## 맥 앱에 든 라이브러리"
 PLUGINS = "imageformats plugins"
+USAGE = "usage: check-mac-notices.py [--zip <file>]..."
 fails = []
 
 
@@ -97,7 +99,29 @@ def zip_names(path, lock):
     return found
 
 
+def zip_args(argv):
+    """--zip 으로 받은 파일들. 인자가 틀리면 (None, 까닭)."""
+    zips, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--zip" and i + 1 < len(argv):
+            value, i = argv[i + 1], i + 2
+        elif argv[i] == "--zip":
+            return None, "--zip needs a file"
+        elif argv[i].startswith("--zip="):
+            value, i = argv[i][len("--zip="):], i + 1
+        else:
+            return None, "unknown argument " + argv[i]
+        if not pathlib.Path(value).is_file():
+            return None, "no such zip file: " + value
+        zips.append(value)
+    return zips, None
+
+
 def main(argv):
+    zips, wrong = zip_args(argv)
+    if wrong:
+        print("NOTICES FAIL %s (%s)" % (wrong, USAGE))
+        return 2
     lock = json.loads(read("mac/openrgb-mac.lock.json"))
     text = section()
     have, want = table_rows(text), expected_rows(lock)
@@ -129,7 +153,6 @@ def main(argv):
         if url not in sources:
             fails.append("Package.swift dependency has no row: " + url)
 
-    zips = [argv[i + 1] for i, arg in enumerate(argv[:-1]) if arg == "--zip"]
     zips += [str(p) for p in (ROOT / "mac/build/cache" / b["file"] for b in lock["builds"]) if p.exists()]
     listed = set().union(*have.keys()) - {b["file"] for b in lock["builds"]} if have else set()
     for path in zips:
